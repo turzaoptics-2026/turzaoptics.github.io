@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Turza Optics | Crystal Clear Premium Eyewear</title>
+    
+    <!-- Preconnect to external domains to eliminate DNS & TLS delays -->
+    <link rel="preconnect" href="https://script.google.com" crossorigin>
+    <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+    <link rel="dns-prefetch" href="https://wa.me">
+
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; scroll-behavior: smooth; }
         body { background-color: #fcfcfd; color: #1c1c1e; line-height: 1.6; }
@@ -68,10 +74,9 @@
         
         /* Product Grid Styling */
         .products-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 30px; min-height: 50px; }
-        .product-card { background: #fff; border-radius: 8px; border: 1px solid #eee; overflow: hidden; display: flex; flex-direction: column; transition: all 0.3s; text-align: center; }
-        .product-card:hover { box-shadow: 0 15px 30px rgba(0,0,0,0.07); border-color: #c5a880; }
+        .product-card { background: #fff; border-radius: 8px; border: 1px solid #eee; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s, box-shadow 0.2s; text-align: center; }
+        .product-card:hover { transform: translateY(-4px); box-shadow: 0 12px 24px rgba(0,0,0,0.08); border-color: #c5a880; }
         
-        /* ছবি দ্রুত রেন্ডার হওয়ার জন্য অপ্টিমাইজড সিএসএস */
         .product-img { width: 100%; height: 250px; object-fit: cover; background: #f0f0f0; content-visibility: auto; }
         
         .product-info { padding: 20px; flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between; }
@@ -82,6 +87,12 @@
         .whatsapp-btn { background: #25D366; border: 2px solid #25D366; color: white; width: 100%; padding: 12px; font-weight: 700; border-radius: 4px; text-decoration: none; display: inline-block; transition: all 0.3s; }
         .whatsapp-btn:hover { background: transparent; color: #25D366; }
         
+        /* Contact Section Styles */
+        .contact-section { background: #111; color: #fff; text-align: center; padding: 60px 20px; margin-top: 40px; }
+        .contact-info { font-size: 16px; line-height: 1.8; color: #ddd; }
+
+        footer { background: #000; color: #8e8e93; text-align: center; padding: 20px; font-size: 14px; border-top: 1px solid #222; }
+
         .loading-text { text-align: center; font-size: 18px; color: #666; width: 100%; padding: 40px 0; font-weight: bold; }
         #no-results-message { text-align: center; font-size: 18px; color: #8e8e93; padding: 40px 0; font-style: italic; display: none; }
     </style>
@@ -150,32 +161,39 @@
         const whatsappNumber = "8801706905971"; 
         let allProducts = [];
 
+        // 1. Instant Cache Strategy: Load cached data immediately on page load
+        function loadCachedProducts() {
+            const cachedData = localStorage.getItem('turza_products_cache');
+            if (cachedData) {
+                try {
+                    allProducts = JSON.parse(cachedData);
+                    if (allProducts && allProducts.length > 0) {
+                        document.getElementById('loading').style.display = 'none';
+                        renderProducts(allProducts);
+                    }
+                } catch (e) {
+                    console.error("Cache parsing error", e);
+                }
+            }
+        }
+
+        // 2. Fetch fresh data in the background and update cache/DOM
         async function fetchProducts() {
             try {
-                // গুগল স্ক্রিপ্টের রেসপন্স যেন ব্রাউজার সাময়িকভাবে ক্যাশ করে রাখে তার ব্যবস্থা
-                const response = await fetch(webAppUrl, { cache: "default" });
-                allProducts = await response.json();
+                const response = await fetch(webAppUrl);
+                const freshProducts = await response.json();
                 
-                document.getElementById('loading').style.display = 'none';
-                renderProducts(allProducts);
-
-                // ডিবাউন্সিং টেকনিক (সার্চ করার স্পিড অপ্টিমাইজেশন)
-                let searchTimeout;
-                document.getElementById('search-input').addEventListener('input', function(e) {
-                    clearTimeout(searchTimeout);
-                    searchTimeout = setTimeout(() => {
-                        const searchTerm = e.target.value.toLowerCase().trim();
-                        const filtered = allProducts.filter(product => {
-                            return (product.name && product.name.toLowerCase().includes(searchTerm)) || 
-                                   (product.description && product.description.toLowerCase().includes(searchTerm));
-                        });
-                        renderProducts(filtered);
-                    }, 150); // টাইপ করার ১৫০ মিলি-সেকেন্ড পর সার্চ এক্সিকিউট হবে, ব্রাউজার ল্যাগ করবে না
-                });
-
+                if (Array.isArray(freshProducts) && freshProducts.length > 0) {
+                    allProducts = freshProducts;
+                    localStorage.setItem('turza_products_cache', JSON.stringify(freshProducts));
+                    document.getElementById('loading').style.display = 'none';
+                    renderProducts(allProducts);
+                }
             } catch (error) {
-                console.error("Error:", error);
-                document.getElementById('loading').innerHTML = '<span style="color:red;">Failed to load products.</span>';
+                console.error("Error fetching fresh products:", error);
+                if (allProducts.length === 0) {
+                    document.getElementById('loading').innerHTML = '<span style="color:red;">Failed to load products. Please refresh.</span>';
+                }
             }
         }
 
@@ -193,8 +211,12 @@
             let counts = { men: 0, women: 0, kids: 0, unisex: 0 };
             let totalRendered = 0;
 
-            // পারফরম্যান্সের জন্য ডকুমেন্ট ফ্র্যাগমেন্ট ব্যবহার (একবারে DOM-এ পুশ করা)
-            const fragments = { men: document.createDocumentFragment(), women: document.createDocumentFragment(), kids: document.createDocumentFragment(), unisex: document.createDocumentFragment() };
+            const fragments = { 
+                men: document.createDocumentFragment(), 
+                women: document.createDocumentFragment(), 
+                kids: document.createDocumentFragment(), 
+                unisex: document.createDocumentFragment() 
+            };
 
             productsList.forEach(product => {
                 let cat = product.category ? product.category.toLowerCase().trim() : '';
@@ -209,9 +231,13 @@
 
                     const card = document.createElement('div');
                     card.className = 'product-card';
-                    // এখানে loading="lazy" দেওয়া হয়েছে ছবির লোড ফাস্ট করতে
                     card.innerHTML = `
-                        <img src="${product.image || 'https://via.placeholder.com/300x250?text=No+Image'}" class="product-img" alt="${product.name}" loading="lazy" onerror="this.src='https://via.placeholder.com/300x250?text=Image+Error';">
+                        <img src="${product.image || 'https://via.placeholder.com/300x250?text=No+Image'}" 
+                             class="product-img" 
+                             alt="${product.name}" 
+                             loading="lazy" 
+                             decoding="async"
+                             onerror="this.src='https://via.placeholder.com/300x250?text=Image+Error';">
                         <div class="product-info">
                             <div>
                                 <h3 class="product-name">${product.name}</h3>
@@ -219,7 +245,7 @@
                             </div>
                             <div>
                                 <p class="product-price">${product.price}</p>
-                                <a href="${whatsappLink}" target="_blank" class="whatsapp-btn">Order via WhatsApp</a>
+                                <a href="${whatsappLink}" target="_blank" rel="noopener" class="whatsapp-btn">Order via WhatsApp</a>
                             </div>
                         </div>
                     `;
@@ -227,7 +253,6 @@
                 }
             });
 
-            // কন্টেইনারে একবারে ডেটা অ্যাপেন্ড করা (ফাস্ট রেন্ডারিং)
             Object.keys(containers).forEach(key => {
                 if (counts[key] > 0) {
                     containers[key].appendChild(fragments[key]);
@@ -238,7 +263,25 @@
             document.getElementById('no-results-message').style.display = totalRendered === 0 ? 'block' : 'none';
         }
 
-        window.onload = fetchProducts;
+        // Setup Debounced Search Listener
+        let searchTimeout;
+        document.getElementById('search-input').addEventListener('input', function(e) {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                const searchTerm = e.target.value.toLowerCase().trim();
+                const filtered = allProducts.filter(product => {
+                    return (product.name && product.name.toLowerCase().includes(searchTerm)) || 
+                           (product.description && product.description.toLowerCase().includes(searchTerm));
+                });
+                renderProducts(filtered);
+            }, 100);
+        });
+
+        // Execute on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadCachedProducts(); // Instant render from cache
+            fetchProducts();      // Background sync with Google Sheet
+        });
     </script>
 </body>
 </html>
