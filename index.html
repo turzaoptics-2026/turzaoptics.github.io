@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Turza Optics | Crystal Clear Premium Eyewear</title>
     
-    <!-- Preconnect to external domains to eliminate DNS & TLS delays -->
+    <!-- Preconnect to Google domain for faster initial response -->
     <link rel="preconnect" href="https://script.google.com" crossorigin>
     <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
     <link rel="dns-prefetch" href="https://wa.me">
@@ -87,7 +87,7 @@
         .whatsapp-btn { background: #25D366; border: 2px solid #25D366; color: white; width: 100%; padding: 12px; font-weight: 700; border-radius: 4px; text-decoration: none; display: inline-block; transition: all 0.3s; }
         .whatsapp-btn:hover { background: transparent; color: #25D366; }
         
-        /* Contact Section Styles */
+        /* Contact Section */
         .contact-section { background: #111; color: #fff; text-align: center; padding: 60px 20px; margin-top: 40px; }
         .contact-info { font-size: 16px; line-height: 1.8; color: #ddd; }
 
@@ -161,7 +161,7 @@
         const whatsappNumber = "8801706905971"; 
         let allProducts = [];
 
-        // 1. Instant Cache Strategy: Load cached data immediately on page load
+        // Load instantly from localStorage cache
         function loadCachedProducts() {
             const cachedData = localStorage.getItem('turza_products_cache');
             if (cachedData) {
@@ -177,17 +177,25 @@
             }
         }
 
-        // 2. Fetch fresh data in the background and update cache/DOM
+        // Fetch fresh data in the background without causing image flicker
         async function fetchProducts() {
             try {
                 const response = await fetch(webAppUrl);
                 const freshProducts = await response.json();
                 
                 if (Array.isArray(freshProducts) && freshProducts.length > 0) {
-                    allProducts = freshProducts;
-                    localStorage.setItem('turza_products_cache', JSON.stringify(freshProducts));
-                    document.getElementById('loading').style.display = 'none';
-                    renderProducts(allProducts);
+                    const currentCache = localStorage.getItem('turza_products_cache');
+                    const freshString = JSON.stringify(freshProducts);
+
+                    // Stops blinking: only re-render if data has changed in Google Sheet
+                    if (currentCache !== freshString) {
+                        allProducts = freshProducts;
+                        localStorage.setItem('turza_products_cache', freshString);
+                        document.getElementById('loading').style.display = 'none';
+                        renderProducts(allProducts);
+                    } else {
+                        document.getElementById('loading').style.display = 'none';
+                    }
                 }
             } catch (error) {
                 console.error("Error fetching fresh products:", error);
@@ -235,6 +243,8 @@
                         <img src="${product.image || 'https://via.placeholder.com/300x250?text=No+Image'}" 
                              class="product-img" 
                              alt="${product.name}" 
+                             width="300"
+                             height="250"
                              loading="lazy" 
                              decoding="async"
                              onerror="this.src='https://via.placeholder.com/300x250?text=Image+Error';">
@@ -263,7 +273,7 @@
             document.getElementById('no-results-message').style.display = totalRendered === 0 ? 'block' : 'none';
         }
 
-        // Setup Debounced Search Listener
+        // Search optimization
         let searchTimeout;
         document.getElementById('search-input').addEventListener('input', function(e) {
             clearTimeout(searchTimeout);
@@ -277,10 +287,9 @@
             }, 100);
         });
 
-        // Execute on page load
         window.addEventListener('DOMContentLoaded', () => {
-            loadCachedProducts(); // Instant render from cache
-            fetchProducts();      // Background sync with Google Sheet
+            loadCachedProducts();
+            fetchProducts();
         });
     </script>
 </body>
